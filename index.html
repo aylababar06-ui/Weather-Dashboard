@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Header Navigation -->
+    <header class="header">
+        <div class="header-left">
+            <h1 class="logo">Weathere</h1>
+        </div>
+        <nav class="nav-menu">
+            <a href="#home">Home</a>
+            <a href="#forecast">Forecast</a>
+            <a href="#map">Map</a>
+            <a href="#air-quality">Air quality</a>
+            <a href="#settings">Settings</a>
+        </nav>
+        <div class="header-right">
+            <button class="signin-btn">Sign in</button>
+        </div>
+    </header>
+
+    <!-- Search Bar -->
+    <div class="search-container">
+        <input type="search" class="search-input" placeholder="Search a city">
+    </div>
+
+    <!-- City Selection Modal -->
+    <div id="city-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3>Multiple cities found. Please select one:</h3>
+            <div id="city-options" class="city-options"></div>
+        </div>
+    </div>
+
+    <!-- Weather Card -->
+    <div class="weather-container">
+        <div class="weather-card">
+            <h2 class="city">Nagasaki, Japan</h2>
+            <img src="images1/rain.jpg" alt="Weather Icon" class="weather-icon">
+            <div class="temperature">25°</div>
+            <p class="weather-description">Light rain · Feels like 27°</p>
+            
+            <div class="weather-metrics">
+                <div class="metric">
+                    <div class="metric-value" id="humidity-value">94%</div>
+                    <div class="metric-label">Humidity</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="wind-value">3.5 km/h</div>
+                    <div class="metric-label">Wind speed</div>
+                </div>
+            </div>
+        </div>
+    </div>
+<script>
+const apiKey = "d42217b2edec89d00253628338250780";
+const weatherApiUrl = "https://api.openweathermap.org/data/2.5/weather?units=metric&";
+const geoApiUrl = "https://api.openweathermap.org/geo/1.0/direct?limit=10&appid=" + apiKey;
+
+const countryNames = {
+    "US": "United States", "GB": "United Kingdom", "JP": "Japan", "FR": "France", 
+    "DE": "Germany", "IT": "Italy", "ES": "Spain", "CA": "Canada", "AU": "Australia",
+    "IN": "India", "BR": "Brazil", "MX": "Mexico", "ZA": "South Africa", "RU": "Russia",
+    "CN": "China", "KR": "South Korea", "SG": "Singapore", "NZ": "New Zealand",
+    "NL": "Netherlands", "BE": "Belgium", "CH": "Switzerland", "SE": "Sweden",
+    "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland", "PT": "Portugal",
+    "GR": "Greece", "TR": "Turkey", "AE": "United Arab Emirates", "SA": "Saudi Arabia",
+    "TH": "Thailand", "MY": "Malaysia", "ID": "Indonesia", "PH": "Philippines",
+    "VN": "Vietnam", "PK": "Pakistan", "BD": "Bangladesh", "NG": "Nigeria",
+    "EG": "Egypt", "KE": "Kenya", "AR": "Argentina", "CL": "Chile", "CO": "Colombia"
+};
+
+async function getWeatherByCoords(lat, lon, cityName, countryCode) {
+    const response = await fetch(`${weatherApiUrl}lat=${lat}&lon=${lon}&appid=${apiKey}`);
+    
+    if(response.status == 404){
+        alert("Weather data not found!");
+        return;
+    }
+    
+    var data = await response.json(); 
+    console.log(data);
+  
+    const feelsLike = Math.round(data.main.feels_like);
+    const description = data.weather[0].main;
+    const countryName = countryNames[countryCode] || countryCode;
+    
+    document.querySelector(".city").innerHTML = cityName + ", " + countryName;
+    document.querySelector(".temperature").innerHTML = Math.round(data.main.temp) + "°";
+    document.querySelector(".weather-description").innerHTML = description + " · Feels like " + feelsLike + "°";
+    document.querySelector("#humidity-value").innerHTML = data.main.humidity + "%";
+    document.querySelector("#wind-value").innerHTML = Math.round(data.wind.speed * 10) / 10 + " km/h";
+
+    const weatherIcon = document.querySelector(".weather-icon");
+    if(data.weather[0].main == "Clouds"){
+        weatherIcon.src = "images1/clouds.jpeg";
+    } else if (data.weather[0].main == "Clear") {
+        weatherIcon.src = "images1/clear.jpeg";
+    } else if (data.weather[0].main == "Rain") {
+        weatherIcon.src = "images1/rain.jpg";
+    } else if (data.weather[0].main == "Drizzle") {
+        weatherIcon.src = "images1/drizzle.jpeg";
+    } else if (data.weather[0].main == "Mist") {
+        weatherIcon.src = "images1/mist.jpeg";
+    }
+}
+
+async function searchCity(cityName) {
+    const response = await fetch(`${geoApiUrl}&q=${cityName}`);
+    const data = await response.json();
+    
+    if(data.length === 0) {
+        alert("City not found!");
+        return;
+    }
+    
+    if(data.length === 1) {
+        // Only one match - get weather directly
+        getWeatherByCoords(data[0].lat, data[0].lon, data[0].name, data[0].country);
+    } else {
+        // Multiple matches - show modal
+        showCityOptions(data);
+    }
+}
+
+function showCityOptions(cities) {
+    const modal = document.getElementById("city-modal");
+    const optionsContainer = document.getElementById("city-options");
+    optionsContainer.innerHTML = "";
+    
+    cities.forEach((city, index) => {
+        const countryName = countryNames[city.country] || city.country;
+        const button = document.createElement("button");
+        button.className = "city-option-btn";
+        button.textContent = `${city.name}, ${countryName}${city.state ? ' (' + city.state + ')' : ''}`;
+        button.onclick = () => {
+            getWeatherByCoords(city.lat, city.lon, city.name, city.country);
+            modal.classList.add("hidden");
+            document.querySelector(".search-input").value = "";
+        };
+        optionsContainer.appendChild(button);
+    });
+    
+    modal.classList.remove("hidden");
+}
+
+// Wait for DOM to load
+document.addEventListener("DOMContentLoaded", () => {
+    const searchInput = document.querySelector(".search-input");
+    
+    // Search when pressing "Enter" key
+    searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            searchCity(searchInput.value);
+        }
+    });
+    
+    // Default load
+    getWeatherByCoords(32.7487, 129.8711, "Nagasaki", "JP");
+});
+</script>
+
+</body>
+</html>
