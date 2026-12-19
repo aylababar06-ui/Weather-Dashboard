@@ -304,3 +304,62 @@ body {
     border-color: #2196F3;
     color: #1976D2;
 }
+
+#other-matches {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin-top: 6px;
+    color: #2457e6;
+    font: inherit;
+    font-size: 0.9rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+#other-matches[hidden] { display: none; }
+
+/* ===== Forecast, Air quality and Settings pages ===== */
+#views { min-height: 70vh; padding: 40px 16px; background: #f4f4f4; }
+.view-card { max-width: 680px; margin: 0 auto; background: #fff; border-radius: 20px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.08); padding: 28px; color: #1a1a1a; }
+.view-title { margin: 0 0 6px; font-size: 1.5rem; }
+.view-sub { margin: 26px 0 10px; font-size: 1.05rem; }
+.view-note { color: #6b6b6b; margin: 6px 0; }
+.view-foot { color: #8a8a8a; font-size: .85rem; margin-top: 22px; }
+a.nav-active { text-decoration: underline; text-underline-offset: 8px; text-decoration-thickness: 2px; }
+
+.hour-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+.hour { flex: 0 0 84px; text-align: center; background: #f6f6f6; border-radius: 14px; padding: 12px 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .9rem; }
+.hour img { width: 40px; height: 40px; object-fit: contain; }
+.hour-time, .hour-pop { color: #6b6b6b; font-size: .78rem; }
+
+.day-row { display: grid; grid-template-columns: 1.2fr 44px 1fr auto auto; gap: 12px; align-items: center;
+  padding: 12px 0; border-top: 1px solid #ececec; }
+.day-row:first-child { border-top: 0; }
+.day-row img { width: 36px; height: 36px; object-fit: contain; }
+.day-name { font-weight: 600; }
+.day-cond, .day-rain { color: #6b6b6b; font-size: .92rem; }
+.day-temps { font-weight: 600; text-align: right; }
+@media (max-width: 560px) { .day-row { grid-template-columns: 1fr 36px auto; } .day-cond, .day-rain { display: none; } }
+
+.aqi-hero { display: flex; align-items: center; gap: 18px; margin: 14px 0; }
+.aqi-badge { flex: 0 0 76px; height: 76px; border-radius: 50%; color: #fff; font-size: 2rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; }
+.aqi-label { font-size: 1.3rem; }
+.aqi-bar { display: flex; gap: 6px; margin: 8px 0 22px; }
+.aqi-seg { flex: 1; height: 8px; border-radius: 4px; background: #e6e6e6; }
+.pollutants { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.pollutant { background: #f6f6f6; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 2px; }
+.pollutant strong { font-size: 1.4rem; }
+.pollutant-name, .pollutant-unit { color: #6b6b6b; font-size: .85rem; }
+
+.set-row { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 16px 0; border-top: 1px solid #ececec; }
+.set-label { width: 130px; font-weight: 600; }
+.set-row select, .set-row input[type="text"] { padding: 9px 12px; border: 1px solid #d6d6d6; border-radius: 10px; font: inherit; }
+.set-row button, .set-reset { padding: 9px 16px; border: 1px solid #d6d6d6; background: #fafafa; border-radius: 10px; font: inherit; cursor: pointer; }
+.set-reset { margin-top: 14px; }
+
+#other-matches { background: none; border: 0; padding: 0; margin-top: 6px; color: #2457e6;
+  font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+#other-matches[hidden] { display: none; }

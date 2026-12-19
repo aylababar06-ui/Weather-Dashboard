@@ -15,7 +15,7 @@
         <nav class="nav-menu">
             <a href="#home">Home</a>
             <a href="#forecast">Forecast</a>
-            <a href="#map">Map</a>
+            
             <a href="#air-quality">Air quality</a>
             <a href="#settings">Settings</a>
         </nav>
@@ -57,111 +57,447 @@
             </div>
         </div>
     </div>
-<script>
+    <script>
 const apiKey = "d42217b2edec89d00253628338250780";
-const weatherApiUrl = "https://api.openweathermap.org/data/2.5/weather?units=metric&";
-const geoApiUrl = "https://api.openweathermap.org/geo/1.0/direct?limit=10&appid=" + apiKey;
+const API = "https://api.openweathermap.org";
+const geoApiUrl = `${API}/geo/1.0/direct?limit=5&appid=${apiKey}`;
 
-const countryNames = {
-    "US": "United States", "GB": "United Kingdom", "JP": "Japan", "FR": "France", 
-    "DE": "Germany", "IT": "Italy", "ES": "Spain", "CA": "Canada", "AU": "Australia",
-    "IN": "India", "BR": "Brazil", "MX": "Mexico", "ZA": "South Africa", "RU": "Russia",
-    "CN": "China", "KR": "South Korea", "SG": "Singapore", "NZ": "New Zealand",
-    "NL": "Netherlands", "BE": "Belgium", "CH": "Switzerland", "SE": "Sweden",
-    "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland", "PT": "Portugal",
-    "GR": "Greece", "TR": "Turkey", "AE": "United Arab Emirates", "SA": "Saudi Arabia",
-    "TH": "Thailand", "MY": "Malaysia", "ID": "Indonesia", "PH": "Philippines",
-    "VN": "Vietnam", "PK": "Pakistan", "BD": "Bangladesh", "NG": "Nigeria",
-    "EG": "Egypt", "KE": "Kenya", "AR": "Argentina", "CL": "Chile", "CO": "Colombia"
+/* ---------- Helpers ---------- */
+const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
 };
 
+// Converts any country code ("IR", "PK") to a full name, with no lookup list needed
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+function countryName(code) {
+    try { return regionNames.of(code) || code; } catch { return code; }
+}
+
+// Which image to show for each weather type
+const weatherImages = {
+    Clouds: "clouds.jpeg", Clear: "clear.jpeg", Rain: "rain.jpg", Drizzle: "drizzle.jpeg",
+    Thunderstorm: "rain.jpg", Snow: "clouds.jpeg",
+    Mist: "mist.jpeg", Smoke: "mist.jpeg", Haze: "mist.jpeg", Fog: "mist.jpeg",
+    Dust: "mist.jpeg", Sand: "mist.jpeg", Ash: "mist.jpeg"
+};
+const iconFor = (condition) => "images1/" + (weatherImages[condition] || "clouds.jpeg");
+
+async function fetchJson(url) {
+    const res = await fetch(url);
+    if (!res.ok) {
+        throw new Error(res.status === 401
+            ? "Your API key is invalid or not activated yet."
+            : "Request failed (error " + res.status + ").");
+    }
+    return res.json();
+}
+
+/* ---------- Settings (saved in this browser) ---------- */
+const DEFAULT_SETTINGS = { temp: "c", wind: "kmh", clock: "12", defaultCity: null };
+
+function loadSettings() {
+    try {
+        return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("weatherSettings") || "{}") };
+    } catch { return { ...DEFAULT_SETTINGS }; }
+}
+function saveSettings() {
+    try { localStorage.setItem("weatherSettings", JSON.stringify(settings)); } catch { /* storage blocked */ }
+}
+const settings = loadSettings();
+
+// The API always gives Celsius and metres per second. We convert here, so
+// changing a setting never needs another request.
+const fmtTemp = (c) => Math.round(settings.temp === "f" ? c * 9 / 5 + 32 : c) + "°";
+function fmtWind(ms) {
+    if (settings.wind === "mph") return Math.round(ms * 2.23694 * 10) / 10 + " mph";
+    if (settings.wind === "ms") return Math.round(ms * 10) / 10 + " m/s";
+    return Math.round(ms * 3.6 * 10) / 10 + " km/h";
+}
+function clockTime(unixSeconds, tzOffset) {
+    return new Date((unixSeconds + tzOffset) * 1000).toLocaleTimeString("en-US", {
+        hour: "2-digit", minute: "2-digit", hour12: settings.clock === "12", timeZone: "UTC"
+    });
+}
+
+/* ---------- Data ---------- */
+let current = null;       // { lat, lon, cityName, countryCode }
+let weatherData = null;
+let forecastData = null;  // the data, or { error: "..." }
+let airData = null;
+let loadId = 0;
+let lastMatches = [];
+
 async function getWeatherByCoords(lat, lon, cityName, countryCode) {
-    const response = await fetch(`${weatherApiUrl}lat=${lat}&lon=${lon}&appid=${apiKey}`);
-    
-    if(response.status == 404){
-        alert("Weather data not found!");
+    current = { lat, lon, cityName, countryCode };
+    try {
+        weatherData = await fetchJson(`${API}/data/2.5/weather?units=metric&lat=${lat}&lon=${lon}&appid=${apiKey}`);
+    } catch (error) {
+        alert(error.message);
         return;
     }
-    
-    var data = await response.json(); 
-    console.log(data);
-  
-    const feelsLike = Math.round(data.main.feels_like);
-    const description = data.weather[0].main;
-    const countryName = countryNames[countryCode] || countryCode;
-    
-    document.querySelector(".city").innerHTML = cityName + ", " + countryName;
-    document.querySelector(".temperature").innerHTML = Math.round(data.main.temp) + "°";
-    document.querySelector(".weather-description").innerHTML = description + " · Feels like " + feelsLike + "°";
-    document.querySelector("#humidity-value").innerHTML = data.main.humidity + "%";
-    document.querySelector("#wind-value").innerHTML = Math.round(data.wind.speed * 10) / 10 + " km/h";
+    renderHome();
+    loadExtras();
+}
 
-    const weatherIcon = document.querySelector(".weather-icon");
-    if(data.weather[0].main == "Clouds"){
-        weatherIcon.src = "images1/clouds.jpeg";
-    } else if (data.weather[0].main == "Clear") {
-        weatherIcon.src = "images1/clear.jpeg";
-    } else if (data.weather[0].main == "Rain") {
-        weatherIcon.src = "images1/rain.jpg";
-    } else if (data.weather[0].main == "Drizzle") {
-        weatherIcon.src = "images1/drizzle.jpeg";
-    } else if (data.weather[0].main == "Mist") {
-        weatherIcon.src = "images1/mist.jpeg";
+async function loadExtras() {
+    const myId = ++loadId;
+    forecastData = null;
+    airData = null;
+    renderForecast();
+    renderAir();
+
+    const q = `lat=${current.lat}&lon=${current.lon}&appid=${apiKey}`;
+    const [f, a] = await Promise.allSettled([
+        fetchJson(`${API}/data/2.5/forecast?units=metric&${q}`),
+        fetchJson(`${API}/data/2.5/air_pollution?${q}`)
+    ]);
+    if (myId !== loadId) return; // the user already picked another city
+    forecastData = f.status === "fulfilled" ? f.value : { error: f.reason.message };
+    airData = a.status === "fulfilled" ? a.value : { error: a.reason.message };
+    renderForecast();
+    renderAir();
+}
+
+/* ---------- Home ---------- */
+function renderHome() {
+    if (!weatherData) return;
+    const d = weatherData;
+    const condition = d.weather[0].main;
+    // textContent (not innerHTML) so data from the API can never inject HTML
+    document.querySelector(".city").textContent = current.cityName + ", " + countryName(current.countryCode);
+    document.querySelector(".temperature").textContent = fmtTemp(d.main.temp);
+    document.querySelector(".weather-description").textContent =
+        condition + " · Feels like " + fmtTemp(d.main.feels_like);
+    document.querySelector("#humidity-value").textContent = d.main.humidity + "%";
+    document.querySelector("#wind-value").textContent = fmtWind(d.wind.speed);
+    document.querySelector(".weather-icon").src = iconFor(condition);
+}
+
+/* ---------- Forecast page ---------- */
+function statusBox(box, text) { box.replaceChildren(make("p", "view-note", text)); }
+const placeTitle = () => current.cityName + ", " + countryName(current.countryCode);
+
+function renderForecast() {
+    const box = document.getElementById("forecast-content");
+    if (!box) return;
+    if (!current) return statusBox(box, "Search for a city on the Home page to see its forecast.");
+    if (!forecastData) return statusBox(box, "Loading forecast...");
+    if (forecastData.error) return statusBox(box, "Could not load the forecast. " + forecastData.error);
+
+    const tz = forecastData.city.timezone;
+    box.replaceChildren(make("h2", "view-title", "Forecast for " + placeTitle()));
+
+    // Next 24 hours (8 steps of 3 hours)
+    box.append(make("h3", "view-sub", "Next 24 hours"));
+    const strip = make("div", "hour-strip");
+    forecastData.list.slice(0, 8).forEach((it) => {
+        const cell = make("div", "hour");
+        const img = make("img");
+        img.src = iconFor(it.weather[0].main);
+        img.alt = it.weather[0].main;
+        cell.append(
+            make("span", "hour-time", clockTime(it.dt, tz)),
+            img,
+            make("strong", "", fmtTemp(it.main.temp)),
+            make("span", "hour-pop", Math.round((it.pop || 0) * 100) + "% rain")
+        );
+        strip.append(cell);
+    });
+    box.append(strip);
+
+    // Day by day
+    box.append(make("h3", "view-sub", "Next days"));
+    const days = new Map();
+    forecastData.list.forEach((it) => {
+        const local = new Date((it.dt + tz) * 1000);
+        const key = local.toISOString().slice(0, 10);
+        if (!days.has(key)) days.set(key, { date: local, items: [] });
+        days.get(key).items.push(it);
+    });
+
+    const list = make("div", "day-list");
+    [...days.values()].slice(0, 5).forEach((day, i) => {
+        const temps = day.items.flatMap((x) => [x.main.temp_min, x.main.temp_max]);
+        const counts = {};
+        day.items.forEach((x) => { counts[x.weather[0].main] = (counts[x.weather[0].main] || 0) + 1; });
+        const main = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+        const rain = Math.round(Math.max(...day.items.map((x) => x.pop || 0)) * 100);
+        const name = i === 0 ? "Today" : day.date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+
+        const row = make("div", "day-row");
+        const img = make("img");
+        img.src = iconFor(main);
+        img.alt = main;
+        row.append(
+            make("span", "day-name", name), img, make("span", "day-cond", main),
+            make("span", "day-rain", rain + "% rain"),
+            make("span", "day-temps", fmtTemp(Math.min(...temps)) + " / " + fmtTemp(Math.max(...temps)))
+        );
+        list.append(row);
+    });
+    box.append(list);
+}
+
+/* ---------- Air quality page ---------- */
+const AQI_LEVELS = [
+    null,
+    { label: "Good", color: "#2e9e5b", tip: "Air quality is satisfactory. Enjoy outdoor activities." },
+    { label: "Fair", color: "#8bb83a", tip: "Acceptable for most people. Very sensitive people may want to limit long outdoor effort." },
+    { label: "Moderate", color: "#e0a800", tip: "People with asthma or heart conditions should reduce long, hard outdoor activity." },
+    { label: "Poor", color: "#e8590c", tip: "Everyone may start to feel effects. Limit time outside and avoid heavy outdoor exercise." },
+    { label: "Very poor", color: "#c92a2a", tip: "Health warning. Stay indoors where possible and wear a mask outside." }
+];
+const POLLUTANTS = [
+    ["pm2_5", "PM2.5"], ["pm10", "PM10"], ["o3", "Ozone (O₃)"],
+    ["no2", "Nitrogen dioxide (NO₂)"], ["so2", "Sulphur dioxide (SO₂)"], ["co", "Carbon monoxide (CO)"]
+];
+
+function renderAir() {
+    const box = document.getElementById("air-content");
+    if (!box) return;
+    if (!current) return statusBox(box, "Search for a city on the Home page to see its air quality.");
+    if (!airData) return statusBox(box, "Loading air quality...");
+    if (airData.error) return statusBox(box, "Could not load air quality. " + airData.error);
+
+    const reading = airData.list[0];
+    const level = AQI_LEVELS[reading.main.aqi] || AQI_LEVELS[1];
+
+    box.replaceChildren(make("h2", "view-title", "Air quality in " + placeTitle()));
+
+    const hero = make("div", "aqi-hero");
+    const badge = make("div", "aqi-badge", String(reading.main.aqi));
+    badge.style.background = level.color;
+    const text = make("div");
+    text.append(make("strong", "aqi-label", level.label), make("p", "view-note", level.tip));
+    hero.append(badge, text);
+    box.append(hero);
+
+    const bar = make("div", "aqi-bar");
+    for (let i = 1; i <= 5; i++) {
+        const seg = make("span", "aqi-seg");
+        seg.style.background = i <= reading.main.aqi ? AQI_LEVELS[i].color : "";
+        bar.append(seg);
+    }
+    box.append(bar);
+
+    const grid = make("div", "pollutants");
+    POLLUTANTS.forEach(([key, label]) => {
+        const tile = make("div", "pollutant");
+        tile.append(
+            make("span", "pollutant-name", label),
+            make("strong", "", (reading.components[key] ?? 0).toFixed(1)),
+            make("span", "pollutant-unit", "µg/m³")
+        );
+        grid.append(tile);
+    });
+    box.append(grid);
+    box.append(make("p", "view-foot", "Index from 1 (good) to 5 (very poor), as defined by OpenWeatherMap. It is not the US AQI scale."));
+}
+
+/* ---------- Settings page ---------- */
+function buildSettings() {
+    const box = document.getElementById("settings-content");
+    box.innerHTML = `
+        <h2 class="view-title">Settings</h2>
+        <p class="view-note">Saved in this browser only.</p>
+
+        <div class="set-row"><span class="set-label">Temperature</span>
+            <label><input type="radio" name="set-temp" value="c"> °C</label>
+            <label><input type="radio" name="set-temp" value="f"> °F</label>
+        </div>
+
+        <div class="set-row"><label class="set-label" for="set-wind">Wind speed</label>
+            <select id="set-wind">
+                <option value="kmh">km/h</option>
+                <option value="mph">mph</option>
+                <option value="ms">m/s</option>
+            </select>
+        </div>
+
+        <div class="set-row"><label class="set-label" for="set-clock">Time format</label>
+            <select id="set-clock">
+                <option value="12">12-hour</option>
+                <option value="24">24-hour</option>
+            </select>
+        </div>
+
+        <div class="set-row set-city"><label class="set-label" for="set-city">Default city</label>
+            <input id="set-city" type="text" placeholder="e.g. Lahore">
+            <button type="button" id="set-city-save">Save city</button>
+            <button type="button" id="set-city-clear">Clear</button>
+        </div>
+        <p class="view-note" id="set-city-now"></p>
+
+        <button type="button" id="set-reset" class="set-reset">Reset to defaults</button>
+        <p class="view-note" id="set-status" role="status" aria-live="polite"></p>`;
+
+    const status = (msg) => { document.getElementById("set-status").textContent = msg; };
+    const refreshAll = () => { renderHome(); renderForecast(); };
+
+    function syncControls() {
+        box.querySelector(`input[name="set-temp"][value="${settings.temp}"]`).checked = true;
+        document.getElementById("set-wind").value = settings.wind;
+        document.getElementById("set-clock").value = settings.clock;
+        const c = settings.defaultCity;
+        document.getElementById("set-city-now").textContent = c
+            ? "Opens with: " + c.name + ", " + countryName(c.country)
+            : "No default city set. The app opens with Nagasaki.";
+    }
+    syncControls();
+
+    box.querySelectorAll('input[name="set-temp"]').forEach((r) =>
+        r.addEventListener("change", () => { settings.temp = r.value; saveSettings(); refreshAll(); status("Saved."); }));
+    document.getElementById("set-wind").addEventListener("change", (e) => {
+        settings.wind = e.target.value; saveSettings(); refreshAll(); status("Saved.");
+    });
+    document.getElementById("set-clock").addEventListener("change", (e) => {
+        settings.clock = e.target.value; saveSettings(); refreshAll(); status("Saved.");
+    });
+
+    document.getElementById("set-city-save").addEventListener("click", async () => {
+        const name = document.getElementById("set-city").value.trim();
+        if (!name) return status("Type a city name first.");
+        try {
+            const data = await fetchJson(`${geoApiUrl}&q=${encodeURIComponent(name)}`);
+            if (!data.length) return status("City not found.");
+            const c = data[0];
+            settings.defaultCity = { name: c.name, country: c.country, lat: c.lat, lon: c.lon };
+            saveSettings(); syncControls();
+            document.getElementById("set-city").value = "";
+            status("Default city saved.");
+        } catch (error) { status(error.message); }
+    });
+    document.getElementById("set-city-clear").addEventListener("click", () => {
+        settings.defaultCity = null; saveSettings(); syncControls(); status("Default city cleared.");
+    });
+    document.getElementById("set-reset").addEventListener("click", () => {
+        Object.assign(settings, DEFAULT_SETTINGS);
+        saveSettings(); syncControls(); refreshAll(); status("Settings reset.");
+    });
+}
+
+/* ---------- Pages and navigation ---------- */
+let homeEls = [];
+let viewsBox = null;
+const navLinks = {};
+
+function showView(key) {
+    const isHome = key === "home";
+    homeEls.forEach((el) => { el.style.display = isHome ? "" : "none"; });
+    viewsBox.hidden = isHome;
+    ["forecast", "air", "settings"].forEach((k) => {
+        document.getElementById("view-" + k).hidden = k !== key;
+    });
+    Object.entries(navLinks).forEach(([k, a]) => a.classList.toggle("nav-active", k === key));
+    window.scrollTo(0, 0);
+}
+
+function route() {
+    const key = location.hash.slice(1);
+    showView(["forecast", "air", "settings"].includes(key) ? key : "home");
+}
+
+function initViews() {
+    const names = { home: "home", forecast: "forecast", "air quality": "air", settings: "settings" };
+    document.querySelectorAll("a").forEach((a) => {
+        const key = names[a.textContent.trim().toLowerCase()];
+        if (key && !navLinks[key]) navLinks[key] = a;
+    });
+    if (!navLinks.forecast) { console.warn("Could not find the Forecast link in the menu."); return; }
+
+    const header = navLinks.forecast.closest("header") || navLinks.forecast.closest("nav");
+    const parent = header.parentElement;
+    homeEls = Array.from(parent.children).filter((c) =>
+        c !== header && !["SCRIPT", "STYLE", "LINK"].includes(c.tagName) && c.id !== "city-modal");
+
+    viewsBox = make("main");
+    viewsBox.id = "views";
+    viewsBox.hidden = true;
+    viewsBox.innerHTML = `
+        <section id="view-forecast" hidden><div class="view-card" id="forecast-content"></div></section>
+        <section id="view-air" hidden><div class="view-card" id="air-content"></div></section>
+        <section id="view-settings" hidden><div class="view-card" id="settings-content"></div></section>`;
+    header.after(viewsBox);
+
+    Object.entries(navLinks).forEach(([key, a]) => { a.href = "#" + key; });
+    buildSettings();
+    renderForecast();
+    renderAir();
+    window.addEventListener("hashchange", route);
+    route();
+}
+
+/* ---------- Search ---------- */
+async function searchCity(query) {
+    const name = query.trim();
+    if (!name) return;
+    try {
+        const response = await fetch(`${geoApiUrl}&q=${encodeURIComponent(name)}`);
+        if (!response.ok) {
+            alert("Search failed (error " + response.status + "). " +
+                (response.status === 401 ? "Your API key is invalid or not activated yet." : "Try again in a moment."));
+            return;
+        }
+        const data = await response.json();
+        if (data.length === 0) { alert("City not found!"); return; }
+
+        // Show the best match straight away; offer the other matches as a link
+        lastMatches = data;
+        const best = data[0];
+        await getWeatherByCoords(best.lat, best.lon, best.name, best.country);
+        updateOtherMatchesLink();
+        document.querySelector(".search-input").value = "";
+    } catch (error) {
+        alert("Could not search. Check your internet connection.");
     }
 }
 
-async function searchCity(cityName) {
-    const response = await fetch(`${geoApiUrl}&q=${cityName}`);
-    const data = await response.json();
-    
-    if(data.length === 0) {
-        alert("City not found!");
-        return;
+function updateOtherMatchesLink() {
+    let link = document.getElementById("other-matches");
+    if (!link) {
+        link = document.createElement("button");
+        link.id = "other-matches";
+        link.type = "button";
+        link.addEventListener("click", () => showCityOptions(lastMatches));
+        document.querySelector(".city").after(link);
     }
-    
-    if(data.length === 1) {
-        // Only one match - get weather directly
-        getWeatherByCoords(data[0].lat, data[0].lon, data[0].name, data[0].country);
-    } else {
-        // Multiple matches - show modal
-        showCityOptions(data);
-    }
+    const others = lastMatches.length - 1;
+    link.hidden = others < 1;
+    link.textContent = `Not the right place? See ${others} other match${others === 1 ? "" : "es"}`;
 }
 
 function showCityOptions(cities) {
     const modal = document.getElementById("city-modal");
     const optionsContainer = document.getElementById("city-options");
     optionsContainer.innerHTML = "";
-    
-    cities.forEach((city, index) => {
-        const countryName = countryNames[city.country] || city.country;
+    cities.forEach((city) => {
         const button = document.createElement("button");
         button.className = "city-option-btn";
-        button.textContent = `${city.name}, ${countryName}${city.state ? ' (' + city.state + ')' : ''}`;
+        button.textContent = `${city.name}, ${countryName(city.country)}${city.state ? " (" + city.state + ")" : ""}`;
         button.onclick = () => {
             getWeatherByCoords(city.lat, city.lon, city.name, city.country);
             modal.classList.add("hidden");
-            document.querySelector(".search-input").value = "";
         };
         optionsContainer.appendChild(button);
     });
-    
     modal.classList.remove("hidden");
 }
 
-// Wait for DOM to load
+/* ---------- Start ---------- */
 document.addEventListener("DOMContentLoaded", () => {
     const searchInput = document.querySelector(".search-input");
-    
-    // Search when pressing "Enter" key
     searchInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-            searchCity(searchInput.value);
-        }
+        if (event.key === "Enter") searchCity(searchInput.value);
     });
-    
-    // Default load
-    getWeatherByCoords(32.7487, 129.8711, "Nagasaki", "JP");
+
+    initViews();
+
+    const d = settings.defaultCity;
+    if (d) getWeatherByCoords(d.lat, d.lon, d.name, d.country);
+    else getWeatherByCoords(32.7487, 129.8711, "Nagasaki", "JP");
 });
 </script>
 
